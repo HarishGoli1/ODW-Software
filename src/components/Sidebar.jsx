@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard,
   Users,
+  MessagesSquare,
   ContactRound,
   FolderKanban,
   ListChecks,
@@ -20,10 +21,12 @@ import {
 import { useAuth } from '../context/AuthContext'
 import odwLogo from '../assets/Optimum logo.jpg'
 import { NAV_ITEMS, BOTTOM_NAV_ITEMS } from '../data/navigation'
+import { hasWhatsAppAccess } from '../utils/whatsappPermissions'
 
 const ICON_MAP = {
   LayoutDashboard,
   Users,
+  MessagesSquare,
   ContactRound,
   FolderKanban,
   ListChecks,
@@ -216,7 +219,11 @@ function Sidebar({
       >
         {NAV_ITEMS.filter((item) => {
           const role = employee?.system_role?.toLowerCase() || 'member'
+
           if (role === 'member' && item.path === '/payments') return false
+          if (item.path === '/whatsapp-inbox') {
+            return hasWhatsAppAccess(employee)
+          }
           return true
         }).map((item) => renderNavItem(item))}
       </nav>

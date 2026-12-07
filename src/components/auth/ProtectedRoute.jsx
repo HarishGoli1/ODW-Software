@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import { hasWhatsAppAccess } from '../../utils/whatsappPermissions'
 
 export default function ProtectedRoute() {
   const { user, employee, loading } = useAuth()
@@ -22,9 +23,20 @@ export default function ProtectedRoute() {
     return <Navigate to="/login" replace state={{ from: location }} />
   }
 
-  // 3. RBAC route protection: Members cannot access /payments
+  // 3. RBAC route protection:
+  // - Members cannot access /payments
+  // - Only active Admin and Manager employees can access /whatsapp-inbox and nested routes
   const role = employee?.system_role?.toLowerCase() || 'member'
+
   if (role === 'member' && location.pathname.startsWith('/payments')) {
+    return <Navigate to="/dashboard" replace />
+  }
+
+  const isWhatsAppInboxRoute =
+    location.pathname === '/whatsapp-inbox' ||
+    location.pathname.startsWith('/whatsapp-inbox/')
+
+  if (isWhatsAppInboxRoute && !hasWhatsAppAccess(employee)) {
     return <Navigate to="/dashboard" replace />
   }
 

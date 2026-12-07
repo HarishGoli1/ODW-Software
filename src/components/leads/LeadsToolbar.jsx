@@ -1,5 +1,9 @@
 import { Search } from 'lucide-react'
-import { STATUS_OPTIONS, SOURCE_OPTIONS } from '../../data/leads'
+import {
+  STATUS_OPTIONS,
+  SOURCE_OPTIONS,
+  LEAD_PRIORITY_FILTER_OPTIONS,
+} from '../../data/leads'
 
 function LeadsToolbar({
   searchQuery,
@@ -8,6 +12,9 @@ function LeadsToolbar({
   onStatusChange,
   sourceFilter,
   onSourceChange,
+  priorityFilter = 'All Priorities',
+  onPriorityChange = () => {},
+  showPriorityFilter = false,
   totalCount,
 }) {
   return (
@@ -21,7 +28,7 @@ function LeadsToolbar({
       </div>
 
       {/* Right Filters & Search */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+      <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5">
         {/* Search Input */}
         <div className="relative min-w-[200px] sm:min-w-[220px]">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
@@ -47,6 +54,22 @@ function LeadsToolbar({
             </option>
           ))}
         </select>
+
+        {/* Priority Filter (Authorized roles only) */}
+        {showPriorityFilter && (
+          <select
+            value={priorityFilter}
+            onChange={(e) => onPriorityChange(e.target.value)}
+            className="rounded-lg border border-odw-border bg-white px-2.5 py-1.5 text-xs text-odw-text focus:border-odw-primary focus:outline-none focus:ring-1 focus:ring-odw-primary cursor-pointer transition-colors"
+            aria-label="Filter by Priority"
+          >
+            {LEAD_PRIORITY_FILTER_OPTIONS.map((priority) => (
+              <option key={priority} value={priority}>
+                {priority}
+              </option>
+            ))}
+          </select>
+        )}
 
         {/* Source Filter */}
         <select

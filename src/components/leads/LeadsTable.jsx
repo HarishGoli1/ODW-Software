@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { MoreHorizontal, Eye, Pencil, Trash2, Mail, Phone } from 'lucide-react'
+import { MoreHorizontal, Eye, Pencil, Trash2, Phone } from 'lucide-react'
 import LeadStatusBadge from './LeadStatusBadge'
+import LeadPriorityBadge from './LeadPriorityBadge'
 
 function LeadsTable({
   leads,
@@ -15,6 +16,7 @@ function LeadsTable({
   onDeleteLead = () => {},
   canEdit = true,
   canDelete = true,
+  showPriority = false,
 }) {
   const [activeMenuId, setActiveMenuId] = useState(null)
 
@@ -77,6 +79,7 @@ function LeadsTable({
               <th className="py-3 px-4">Service</th>
               <th className="py-3 px-4">Source</th>
               <th className="py-3 px-4">Status</th>
+              {showPriority && <th className="py-3 px-4">Priority</th>}
               <th className="py-3 px-4">Created</th>
               <th className="py-3 px-4 text-right">Actions</th>
             </tr>
@@ -131,6 +134,16 @@ function LeadsTable({
                   <td className="py-3 px-4">
                     <LeadStatusBadge status={lead.status} />
                   </td>
+
+                  {/* Priority (Authorized roles only) */}
+                  {showPriority && (
+                    <td className="py-3 px-4">
+                      <LeadPriorityBadge
+                        priority={lead.whatsappIntelligence?.priority}
+                        hasIntelligence={Boolean(lead.whatsappIntelligence)}
+                      />
+                    </td>
+                  )}
 
                   {/* Created */}
                   <td className="py-3 px-4 text-odw-text-muted whitespace-nowrap">
@@ -189,7 +202,7 @@ function LeadsTable({
               ))
             ) : (
               <tr>
-                <td colSpan={8} className="py-12 text-center text-odw-text-muted text-xs">
+                <td colSpan={showPriority ? 9 : 8} className="py-12 text-center text-odw-text-muted text-xs">
                   <p className="font-semibold text-slate-700">No leads found</p>
                   <p className="mt-0.5 text-slate-400">Try adjusting your search or filters.</p>
                 </td>
@@ -220,7 +233,15 @@ function LeadsTable({
                     </p>
                   </div>
                 </div>
-                <LeadStatusBadge status={lead.status} />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {showPriority && lead.whatsappIntelligence && (
+                    <LeadPriorityBadge
+                      priority={lead.whatsappIntelligence.priority}
+                      hasIntelligence={true}
+                    />
+                  )}
+                  <LeadStatusBadge status={lead.status} />
+                </div>
               </div>
 
               {/* Service & Details */}

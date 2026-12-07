@@ -45,6 +45,14 @@ export const LEAD_STATUS_OPTIONS = [
   'Lost',
 ]
 
+export const LEAD_PRIORITY_FILTER_OPTIONS = [
+  'All Priorities',
+  'Hot',
+  'Warm',
+  'Cold',
+  'Unclassified',
+]
+
 export const MOCK_LEADS = [
   {
     id: 'lead-1',

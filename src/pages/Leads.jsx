@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import LeadsHeader from '../components/leads/LeadsHeader'
 import LeadSummary from '../components/leads/LeadSummary'
@@ -8,8 +8,16 @@ import AddLeadDrawer from '../components/leads/AddLeadDrawer'
 import LeadDetailsDrawer from '../components/leads/LeadDetailsDrawer'
 import EditLeadDrawer from '../components/leads/EditLeadDrawer'
 import DeleteLeadModal from '../components/leads/DeleteLeadModal'
-import { getLeads, createLead, updateLead, deleteLead } from '../services/leadsService'
+import {
+  getLeadsWithWhatsAppIntelligence,
+  getWhatsAppLeadDetailsByLeadId,
+  updateWhatsAppCallbackOutcome,
+  createLead,
+  updateLead,
+  deleteLead,
+} from '../services/leadsService'
 import { useAuth } from '../context/AuthContext'
+import { hasWhatsAppAccess } from '../utils/whatsappPermissions'
 
 const ITEMS_PER_PAGE = 8
 
@@ -17,12 +25,16 @@ function Leads() {
   const { employee } = useAuth()
   const role = employee?.system_role?.toLowerCase() || 'member'
   const canModify = role === 'admin' || role === 'manager'
+  const canViewWhatsAppIntelligence = hasWhatsAppAccess(employee)
+  const canManageCallbacks = hasWhatsAppAccess(employee)
 
   const [leads, setLeads] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [fetchError, setFetchError] = useState(null)
+  const [enrichmentUnavailable, setEnrichmentUnavailable] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('All Status')
+  const [priorityFilter, setPriorityFilter] = useState('All Priorities')
   const [sourceFilter, setSourceFilter] = useState('All Sources')
   const [currentPage, setCurrentPage] = useState(1)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
@@ -30,6 +42,11 @@ function Leads() {
   const [editingLead, setEditingLead] = useState(null)
   const [deletingLead, setDeletingLead] = useState(null)
   const [toastMessage, setToastMessage] = useState(null)
+  const selectedLeadIdRef = useRef(null)
+
+  useEffect(() => {
+    selectedLeadIdRef.current = selectedLead?.id ?? null
+  }, [selectedLead])
 
   // Show auto-dismissing toast notifications
   const showToast = (text, type = 'success') => {
@@ -39,17 +56,27 @@ function Leads() {
     }, 3500)
   }
 
-  // 1. Real READ on component mount
+  // 1. Real READ on component mount / role readiness
   useEffect(() => {
     let isMounted = true
 
     const loadLeads = async () => {
       setIsLoading(true)
       setFetchError(null)
+      setEnrichmentUnavailable(false)
       try {
-        const data = await getLeads()
+        const { leads: data, enrichmentUnavailable: isUnavailable } =
+          await getLeadsWithWhatsAppIntelligence({
+            includeWhatsAppIntelligence: canViewWhatsAppIntelligence,
+          })
         if (isMounted) {
           setLeads(data)
+          setEnrichmentUnavailable(Boolean(isUnavailable))
+          if (!canViewWhatsAppIntelligence) {
+            setSelectedLead((prev) =>
+              prev ? { ...prev, whatsappIntelligence: null } : prev
+            )
+          }
         }
       } catch (err) {
         console.error('Failed to load leads from Supabase:', err)
@@ -69,7 +96,7 @@ function Leads() {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [canViewWhatsAppIntelligence])
 
   // 2. Dynamic Metric Summary derived from actual database records
   const dynamicSummary = useMemo(() => {
@@ -81,28 +108,43 @@ function Leads() {
     }
   }, [leads])
 
-  // Filter leads based on active search, status, and source criteria
+  // Filter leads based on active search, status, priority, and source criteria
   const filteredLeads = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase()
     return leads.filter((lead) => {
       // Search Query Match (Name, Company, Email, Service)
       const matchesSearch =
-        searchQuery.trim() === '' ||
-        lead.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.company.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.service.toLowerCase().includes(searchQuery.toLowerCase())
+        query === '' ||
+        (lead.name || '').toLowerCase().includes(query) ||
+        (lead.company || '').toLowerCase().includes(query) ||
+        (lead.email || '').toLowerCase().includes(query) ||
+        (lead.service || '').toLowerCase().includes(query)
 
       // Status Match
       const matchesStatus =
         statusFilter === 'All Status' || lead.status === statusFilter
 
+      // Priority Match (Authorized roles only)
+      const matchesPriority =
+        !canViewWhatsAppIntelligence ||
+        priorityFilter === 'All Priorities' ||
+        (lead.whatsappIntelligence &&
+          lead.whatsappIntelligence.priority === priorityFilter)
+
       // Source Match
       const matchesSource =
         sourceFilter === 'All Sources' || lead.source === sourceFilter
 
-      return matchesSearch && matchesStatus && matchesSource
+      return matchesSearch && matchesStatus && matchesPriority && matchesSource
     })
-  }, [leads, searchQuery, statusFilter, sourceFilter])
+  }, [
+    leads,
+    searchQuery,
+    statusFilter,
+    priorityFilter,
+    sourceFilter,
+    canViewWhatsAppIntelligence,
+  ])
 
   // Total pages based on filtered results
   const totalPages = Math.max(1, Math.ceil(filteredLeads.length / ITEMS_PER_PAGE))
@@ -124,6 +166,11 @@ function Leads() {
 
   const handleStatusChange = (status) => {
     setStatusFilter(status)
+    setCurrentPage(1)
+  }
+
+  const handlePriorityChange = (priority) => {
+    setPriorityFilter(priority)
     setCurrentPage(1)
   }
 
@@ -216,13 +263,20 @@ function Leads() {
     try {
       const updated = await updateLead(updatedData.id, updatedData)
 
-      // Replace updated record in state
+      // Replace updated record in state while preserving read-only WhatsApp intelligence
       setLeads((prev) =>
-        prev.map((lead) => (lead.id === updated.id ? updated : lead))
+        prev.map((lead) =>
+          lead.id === updated.id
+            ? { ...updated, whatsappIntelligence: lead.whatsappIntelligence ?? null }
+            : lead
+        )
       )
 
       if (selectedLead?.id === updated.id) {
-        setSelectedLead(updated)
+        setSelectedLead((prev) => ({
+          ...updated,
+          whatsappIntelligence: prev?.whatsappIntelligence ?? null,
+        }))
       }
       setEditingLead(null)
 
@@ -230,6 +284,73 @@ function Leads() {
     } catch (err) {
       console.error('Update lead error:', err)
       showToast(err.message || 'Failed to update lead.', 'error')
+      throw err
+    }
+  }
+
+  // 6. Manual WhatsApp Callback Outcome handler (via Supabase RPC)
+  const handleUpdateCallbackOutcome = async (targetLead, { outcome, notes }) => {
+    if (!canManageCallbacks || !targetLead?.id) {
+      throw new Error('You do not have permission to update WhatsApp callbacks.')
+    }
+
+    const targetLeadId = targetLead.id
+    const expectedMessageId =
+      targetLead.whatsappIntelligence?.callbackRequestedMessageId
+
+    const refreshLeadIntelligence = async () => {
+      try {
+        const freshIntel = await getWhatsAppLeadDetailsByLeadId(targetLeadId)
+        setLeads((prev) =>
+          prev.map((lead) =>
+            lead.id === targetLeadId
+              ? { ...lead, whatsappIntelligence: freshIntel }
+              : lead
+          )
+        )
+        setSelectedLead((prev) =>
+          prev?.id === targetLeadId
+            ? { ...prev, whatsappIntelligence: freshIntel }
+            : prev
+        )
+        return freshIntel
+      } catch (refreshErr) {
+        console.warn('Failed to refresh WhatsApp lead intelligence:', refreshErr)
+        return null
+      }
+    }
+
+    try {
+      const rpcResult = await updateWhatsAppCallbackOutcome({
+        leadId: targetLeadId,
+        expectedMessageId,
+        outcome,
+        notes,
+      })
+
+      await refreshLeadIntelligence()
+
+      if (selectedLeadIdRef.current === targetLeadId) {
+        if (rpcResult.status === 'already_updated') {
+          showToast('Callback was already updated. Refreshed latest details.', 'success')
+        } else {
+          showToast(
+            outcome === 'completed'
+              ? 'Callback marked as completed.'
+              : 'Callback cancelled.',
+            'success'
+          )
+        }
+      }
+
+      return rpcResult
+    } catch (err) {
+      if (err?.isStale || err?.code === 'STALE_REQUEST') {
+        await refreshLeadIntelligence()
+      }
+      if (selectedLeadIdRef.current === targetLeadId) {
+        showToast(err.message || 'Failed to update callback outcome.', 'error')
+      }
       throw err
     }
   }
@@ -260,6 +381,16 @@ function Leads() {
       {/* 2. Compact Dynamic Metric Summary Row */}
       <LeadSummary summary={dynamicSummary} />
 
+      {/* Non-blocking enrichment notice for authorized roles if WhatsApp intelligence query fails */}
+      {canViewWhatsAppIntelligence && enrichmentUnavailable && !isLoading && !fetchError && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-2.5 text-xs text-amber-800">
+          <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+          <span>
+            WhatsApp AI lead intelligence is currently unavailable. Core CRM lead data is shown below.
+          </span>
+        </div>
+      )}
+
       {/* 3. Main Workspace Card (Toolbar + Table / Loading / Empty / Error) */}
       <div className="rounded-xl border border-odw-border bg-white shadow-2xs overflow-hidden">
         <LeadsToolbar
@@ -269,6 +400,9 @@ function Leads() {
           onStatusChange={handleStatusChange}
           sourceFilter={sourceFilter}
           onSourceChange={handleSourceChange}
+          priorityFilter={priorityFilter}
+          onPriorityChange={handlePriorityChange}
+          showPriorityFilter={canViewWhatsAppIntelligence}
           totalCount={filteredLeads.length}
         />
 
@@ -304,6 +438,7 @@ function Leads() {
             onDeleteLead={handlePromptDelete}
             canEdit={canModify}
             canDelete={canModify}
+            showPriority={canViewWhatsAppIntelligence}
           />
         )}
       </div>
@@ -322,6 +457,9 @@ function Leads() {
         onClose={handleCloseDetailsDrawer}
         onEdit={handleEditLead}
         canEdit={canModify}
+        canViewWhatsAppIntelligence={canViewWhatsAppIntelligence}
+        canManageCallbacks={canManageCallbacks}
+        onUpdateCallbackOutcome={handleUpdateCallbackOutcome}
       />
 
       {/* 6. Slide-over Edit Lead Drawer */}

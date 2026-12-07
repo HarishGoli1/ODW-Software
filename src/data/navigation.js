@@ -12,6 +12,12 @@ export const NAV_ITEMS = [
     enabled: true,
   },
   {
+    name: 'WhatsApp Inbox',
+    path: '/whatsapp-inbox',
+    icon: 'MessagesSquare',
+    enabled: true,
+  },
+  {
     name: 'Clients',
     path: '/clients',
     icon: 'ContactRound',
