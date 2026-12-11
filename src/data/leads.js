@@ -22,6 +22,7 @@ export const SOURCE_OPTIONS = [
   'All Sources',
   'Website',
   'WhatsApp',
+  'Instagram',
   'Google',
   'Referral',
   'Social Media',

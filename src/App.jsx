@@ -8,6 +8,7 @@ import ResetPassword from './pages/ResetPassword'
 import Dashboard from './pages/Dashboard'
 import Leads from './pages/Leads'
 import WhatsAppInbox from './pages/WhatsAppInbox'
+import InstagramInbox from './pages/InstagramInbox'
 import Clients from './pages/Clients'
 import Projects from './pages/Projects'
 import Tasks from './pages/Tasks'
@@ -39,6 +40,9 @@ function App() {
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/leads" element={<Leads />} />
               <Route path="/whatsapp-inbox" element={<WhatsAppInbox />} />
+              <Route path="/instagram-inbox" element={<InstagramInbox />} />
+              <Route path="/instagram-inbox/:conversationId" element={<InstagramInbox />} />
+              <Route path="/instagram-inbox/*" element={<InstagramInbox />} />
               <Route path="/clients" element={<Clients />} />
               <Route path="/projects" element={<Projects />} />
               <Route path="/tasks" element={<Tasks />} />

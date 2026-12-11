@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { hasWhatsAppAccess } from '../../utils/whatsappPermissions'
+import { hasInstagramAccess } from '../../utils/instagramPermissions'
 
 export default function ProtectedRoute() {
   const { user, employee, loading } = useAuth()
@@ -37,6 +38,14 @@ export default function ProtectedRoute() {
     location.pathname.startsWith('/whatsapp-inbox/')
 
   if (isWhatsAppInboxRoute && !hasWhatsAppAccess(employee)) {
+    return <Navigate to="/dashboard" replace />
+  }
+
+  const isInstagramInboxRoute =
+    location.pathname === '/instagram-inbox' ||
+    location.pathname.startsWith('/instagram-inbox/')
+
+  if (isInstagramInboxRoute && !hasInstagramAccess(employee)) {
     return <Navigate to="/dashboard" replace />
   }
 

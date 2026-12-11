@@ -2,6 +2,10 @@ import { useState } from 'react'
 import { MoreHorizontal, Eye, Pencil, Trash2, Phone } from 'lucide-react'
 import LeadStatusBadge from './LeadStatusBadge'
 import LeadPriorityBadge from './LeadPriorityBadge'
+import {
+  pickFirstNonEmpty,
+  resolveInstagramCustomerProfile,
+} from '../../utils/instagramUtils'
 
 function LeadsTable({
   leads,
@@ -86,43 +90,67 @@ function LeadsTable({
           </thead>
           <tbody className="divide-y divide-odw-border text-xs">
             {leads.length > 0 ? (
-              leads.map((lead) => (
-                <tr
-                  key={lead.id}
-                  className="hover:bg-slate-50/70 transition-colors group"
-                >
-                  {/* Lead: Avatar, Name, Email */}
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-100/70 text-odw-primary font-bold text-xs shrink-0 border border-orange-200/50">
-                        {lead.initials}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-semibold text-odw-text truncate">
-                          {lead.name}
-                        </p>
-                        <p className="text-[11px] text-odw-text-muted truncate">
-                          {lead.email}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
+              leads.map((lead) => {
+                const igProfile = lead.instagramIntelligence
+                  ? resolveInstagramCustomerProfile({
+                      linkedLead: lead,
+                      conversation: lead.instagramIntelligence.conversation,
+                      customerRequests: lead.instagramIntelligence.customerRequests,
+                      leadAnalysis: lead.instagramIntelligence.leadAnalysis,
+                    })
+                  : null
+                const displayName =
+                  pickFirstNonEmpty(lead.name, igProfile?.customerName) || '—'
+                const displayEmail =
+                  pickFirstNonEmpty(lead.email, igProfile?.email) || '—'
+                const displayCompany =
+                  pickFirstNonEmpty(lead.company, igProfile?.company) || '—'
+                const displayPhone =
+                  pickFirstNonEmpty(lead.phone, igProfile?.phone) || '—'
+                const displayService =
+                  pickFirstNonEmpty(lead.service, igProfile?.service)
 
-                  {/* Company */}
-                  <td className="py-3 px-4 text-slate-700 font-medium">
-                    {lead.company}
-                  </td>
+                return (
+                  <tr
+                    key={lead.id}
+                    className="hover:bg-slate-50/70 transition-colors group"
+                  >
+                    {/* Lead: Avatar, Name, Email */}
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-100/70 text-odw-primary font-bold text-xs shrink-0 border border-orange-200/50">
+                          {lead.initials}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-odw-text truncate">
+                            {displayName}
+                          </p>
+                          <p className="text-[11px] text-odw-text-muted truncate">
+                            {displayEmail}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
 
-                  {/* Contact */}
-                  <td className="py-3 px-4 text-slate-600">
-                    <span className="font-mono text-[11px]">{lead.phone}</span>
-                  </td>
+                    {/* Company */}
+                    <td className="py-3 px-4 text-slate-700 font-medium">
+                      {displayCompany}
+                    </td>
+
+                    {/* Contact */}
+                    <td className="py-3 px-4 text-slate-600">
+                      <span className="font-mono text-[11px]">{displayPhone}</span>
+                    </td>
 
                   {/* Service */}
                   <td className="py-3 px-4 text-slate-700">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium border border-slate-200/60">
-                      {lead.service}
-                    </span>
+                    {displayService ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium border border-slate-200/60">
+                        {displayService}
+                      </span>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
                   </td>
 
                   {/* Source */}
@@ -198,8 +226,9 @@ function LeadsTable({
                       </div>
                     )}
                   </td>
-                </tr>
-              ))
+                  </tr>
+                )
+              })
             ) : (
               <tr>
                 <td colSpan={showPriority ? 9 : 8} className="py-12 text-center text-odw-text-muted text-xs">
@@ -217,53 +246,71 @@ function LeadsTable({
           ========================================= */}
       <div className="md:hidden divide-y divide-odw-border">
         {leads.length > 0 ? (
-          leads.map((lead) => (
-            <div key={lead.id} className="p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-100/70 text-odw-primary font-bold text-xs shrink-0 border border-orange-200/50">
-                    {lead.initials}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-semibold text-xs text-odw-text truncate">
-                      {lead.name}
-                    </p>
-                    <p className="text-[11px] text-slate-500 truncate">
-                      {lead.company}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {showPriority && lead.whatsappIntelligence && (
-                    <LeadPriorityBadge
-                      priority={lead.whatsappIntelligence.priority}
-                      hasIntelligence={true}
-                    />
-                  )}
-                  <LeadStatusBadge status={lead.status} />
-                </div>
-              </div>
+          leads.map((lead) => {
+            const igProfile = lead.instagramIntelligence
+              ? resolveInstagramCustomerProfile({
+                  linkedLead: lead,
+                  conversation: lead.instagramIntelligence.conversation,
+                  customerRequests: lead.instagramIntelligence.customerRequests,
+                  leadAnalysis: lead.instagramIntelligence.leadAnalysis,
+                })
+              : null
+            const displayName =
+              pickFirstNonEmpty(lead.name, igProfile?.customerName) || '—'
+            const displayCompany =
+              pickFirstNonEmpty(lead.company, igProfile?.company) || '—'
+            const displayPhone =
+              pickFirstNonEmpty(lead.phone, igProfile?.phone) || '—'
+            const displayService =
+              pickFirstNonEmpty(lead.service, igProfile?.service) || '—'
 
-              {/* Service & Details */}
-              <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50/70 rounded-lg p-2.5 border border-slate-100">
-                <div>
-                  <span className="text-odw-text-muted block text-[10px] uppercase">Service</span>
-                  <span className="font-medium text-odw-text">{lead.service}</span>
+            return (
+              <div key={lead.id} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-100/70 text-odw-primary font-bold text-xs shrink-0 border border-orange-200/50">
+                      {lead.initials}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-xs text-odw-text truncate">
+                        {displayName}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {displayCompany}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {showPriority && lead.whatsappIntelligence && (
+                      <LeadPriorityBadge
+                        priority={lead.whatsappIntelligence.priority}
+                        hasIntelligence={true}
+                      />
+                    )}
+                    <LeadStatusBadge status={lead.status} />
+                  </div>
                 </div>
-                <div>
-                  <span className="text-odw-text-muted block text-[10px] uppercase">Source</span>
-                  <span>{lead.source}</span>
-                </div>
-              </div>
 
-              {/* Contact & Meta */}
-              <div className="flex items-center justify-between text-[11px] text-odw-text-muted pt-0.5">
-                <div className="flex items-center gap-3">
-                  <span className="inline-flex items-center gap-1">
-                    <Phone className="h-3 w-3 text-slate-400" />
-                    {lead.phone}
-                  </span>
+                {/* Service & Details */}
+                <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50/70 rounded-lg p-2.5 border border-slate-100">
+                  <div>
+                    <span className="text-odw-text-muted block text-[10px] uppercase">Service</span>
+                    <span className="font-medium text-odw-text">{displayService}</span>
+                  </div>
+                  <div>
+                    <span className="text-odw-text-muted block text-[10px] uppercase">Source</span>
+                    <span>{lead.source}</span>
+                  </div>
                 </div>
+
+                {/* Contact & Meta */}
+                <div className="flex items-center justify-between text-[11px] text-odw-text-muted pt-0.5">
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex items-center gap-1">
+                      <Phone className="h-3 w-3 text-slate-400" />
+                      {displayPhone}
+                    </span>
+                  </div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-[10px]">{lead.created}</span>
                   <button
@@ -294,10 +341,11 @@ function LeadsTable({
                       <span>Delete</span>
                     </button>
                   )}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))
+            )
+          })
         ) : (
           <div className="p-8 text-center text-odw-text-muted text-xs">
             <p className="font-semibold text-slate-700">No leads found</p>

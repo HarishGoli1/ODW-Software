@@ -17,6 +17,11 @@ import {
 } from 'lucide-react'
 import LeadStatusBadge from './LeadStatusBadge'
 import LeadPriorityBadge from './LeadPriorityBadge'
+import InstagramLeadIntelligenceSection from '../instagram/InstagramLeadIntelligenceSection'
+import {
+  pickFirstNonEmpty,
+  resolveInstagramCustomerProfile,
+} from '../../utils/instagramUtils'
 
 const MAX_CALLBACK_NOTES_LENGTH = 5000
 
@@ -461,6 +466,8 @@ function LeadDetailsDrawer({
   canViewWhatsAppIntelligence = false,
   canManageCallbacks = false,
   onUpdateCallbackOutcome = null,
+  canViewInstagramIntelligence = false,
+  onViewInstagramConversation = null,
 }) {
   // Escape key closes drawer
   useEffect(() => {
@@ -476,6 +483,25 @@ function LeadDetailsDrawer({
   if (!isOpen || !lead) return null
 
   const intel = canViewWhatsAppIntelligence ? lead.whatsappIntelligence : null
+  const igIntel = canViewInstagramIntelligence ? lead.instagramIntelligence : null
+  const isInstagramLead = lead.source === 'Instagram' || Boolean(igIntel)
+  const igProfile = igIntel
+    ? resolveInstagramCustomerProfile({
+        linkedLead: lead,
+        conversation: igIntel.conversation,
+        customerRequests: igIntel.customerRequests,
+        leadAnalysis: igIntel.leadAnalysis,
+      })
+    : null
+  const displayName =
+    pickFirstNonEmpty(lead.name, igProfile?.customerName) || 'Not provided'
+  const displayEmail = pickFirstNonEmpty(lead.email, igProfile?.email)
+  const displayPhone = pickFirstNonEmpty(lead.phone, igProfile?.phone)
+  const displayCompany = pickFirstNonEmpty(lead.company, igProfile?.company)
+  const displayService =
+    pickFirstNonEmpty(lead.service, igProfile?.service) || 'Not provided'
+  const displayBudget = pickFirstNonEmpty(lead.budget, igProfile?.budget)
+  const displayTimeline = pickFirstNonEmpty(lead.timeline, igProfile?.timeline)
   const formattedLastMessageAt = intel
     ? formatISTDateTime(intel.lastCustomerMessageAt)
     : null
@@ -522,10 +548,10 @@ function LeadDetailsDrawer({
                     id="lead-details-title"
                     className="text-base font-bold text-odw-text truncate"
                   >
-                    {lead.name}
+                    {displayName}
                   </h2>
                   <p className="text-xs text-odw-text-muted truncate">
-                    {lead.company}
+                    {displayCompany || 'Not provided'}
                   </p>
                 </div>
               </div>
@@ -568,32 +594,44 @@ function LeadDetailsDrawer({
               <div className="rounded-xl border border-odw-border bg-slate-50/50 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-500 text-[11px]">Email</span>
-                  <a
-                    href={`mailto:${lead.email}`}
-                    className="font-medium text-odw-text hover:text-odw-primary transition-colors truncate max-w-[240px] inline-flex items-center gap-1"
-                  >
-                    <Mail className="h-3 w-3 text-slate-400 shrink-0" />
-                    {lead.email}
-                  </a>
+                  {displayEmail ? (
+                    <a
+                      href={`mailto:${displayEmail}`}
+                      className="font-medium text-odw-text hover:text-odw-primary transition-colors truncate max-w-[240px] inline-flex items-center gap-1"
+                    >
+                      <Mail className="h-3 w-3 text-slate-400 shrink-0" />
+                      {displayEmail}
+                    </a>
+                  ) : (
+                    <span className="text-slate-400">Not provided</span>
+                  )}
                 </div>
                 <div className="border-t border-slate-200/50" />
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-500 text-[11px]">Phone</span>
-                  <a
-                    href={`tel:${lead.phone}`}
-                    className="font-medium font-mono text-odw-text hover:text-odw-primary transition-colors inline-flex items-center gap-1"
-                  >
-                    <Phone className="h-3 w-3 text-slate-400 shrink-0" />
-                    {lead.phone}
-                  </a>
+                  {displayPhone ? (
+                    <a
+                      href={`tel:${displayPhone}`}
+                      className="font-medium font-mono text-odw-text hover:text-odw-primary transition-colors inline-flex items-center gap-1"
+                    >
+                      <Phone className="h-3 w-3 text-slate-400 shrink-0" />
+                      {displayPhone}
+                    </a>
+                  ) : (
+                    <span className="text-slate-400">Not provided</span>
+                  )}
                 </div>
                 <div className="border-t border-slate-200/50" />
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-500 text-[11px]">Company</span>
-                  <span className="font-medium text-odw-text inline-flex items-center gap-1">
-                    <Building2 className="h-3 w-3 text-slate-400 shrink-0" />
-                    {lead.company}
-                  </span>
+                  {displayCompany ? (
+                    <span className="font-medium text-odw-text inline-flex items-center gap-1">
+                      <Building2 className="h-3 w-3 text-slate-400 shrink-0" />
+                      {displayCompany}
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">Not provided</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -609,7 +647,7 @@ function LeadDetailsDrawer({
                     Service Required
                   </span>
                   <p className="mt-1 font-semibold text-odw-text leading-snug">
-                    {lead.service}
+                    {displayService}
                   </p>
                 </div>
 
@@ -642,19 +680,25 @@ function LeadDetailsDrawer({
               </div>
             </div>
 
-            {/* Website enquiry details */}
+            {/* Website / CRM enquiry details */}
             <div className="space-y-2.5">
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-odw-text-muted">
                 Project Requirements
               </h3>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="rounded-xl border border-odw-border bg-slate-50/50 p-3">
-                  <span className="text-slate-500 text-[10px] uppercase font-semibold block">Estimated Budget</span>
-                  <p className="mt-1 font-semibold text-odw-text leading-snug">{lead.budget || 'Not provided'}</p>
+                  <span className="text-slate-500 text-[10px] uppercase font-semibold block">
+                    {isInstagramLead ? 'Customer Budget' : 'Estimated Budget'}
+                  </span>
+                  <p className="mt-1 font-semibold text-odw-text leading-snug">
+                    {displayBudget || 'Not provided'}
+                  </p>
                 </div>
                 <div className="rounded-xl border border-odw-border bg-slate-50/50 p-3">
                   <span className="text-slate-500 text-[10px] uppercase font-semibold block">Project Timeline</span>
-                  <p className="mt-1 font-semibold text-odw-text leading-snug">{lead.timeline || 'Not provided'}</p>
+                  <p className="mt-1 font-semibold text-odw-text leading-snug">
+                    {displayTimeline || 'Not provided'}
+                  </p>
                 </div>
               </div>
             </div>
@@ -849,6 +893,15 @@ function LeadDetailsDrawer({
                   onUpdateCallbackOutcome={onUpdateCallbackOutcome}
                 />
               </>
+            )}
+
+            {/* Instagram Customer Intelligence (Authorized active admin/manager only) */}
+            {canViewInstagramIntelligence && (
+              <InstagramLeadIntelligenceSection
+                lead={lead}
+                igIntel={igIntel}
+                onViewInstagramConversation={onViewInstagramConversation}
+              />
             )}
           </div>
 
