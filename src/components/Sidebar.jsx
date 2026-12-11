@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   Users,
   MessagesSquare,
+  Camera,
   ContactRound,
   FolderKanban,
   ListChecks,
@@ -22,11 +23,13 @@ import { useAuth } from '../context/AuthContext'
 import odwLogo from '../assets/Optimum logo.jpg'
 import { NAV_ITEMS, BOTTOM_NAV_ITEMS } from '../data/navigation'
 import { hasWhatsAppAccess } from '../utils/whatsappPermissions'
+import { hasInstagramAccess } from '../utils/instagramPermissions'
 
 const ICON_MAP = {
   LayoutDashboard,
   Users,
   MessagesSquare,
+  Camera,
   ContactRound,
   FolderKanban,
   ListChecks,
@@ -223,6 +226,9 @@ function Sidebar({
           if (role === 'member' && item.path === '/payments') return false
           if (item.path === '/whatsapp-inbox') {
             return hasWhatsAppAccess(employee)
+          }
+          if (item.path === '/instagram-inbox') {
+            return hasInstagramAccess(employee)
           }
           return true
         }).map((item) => renderNavItem(item))}

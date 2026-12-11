@@ -18,6 +18,12 @@ export const NAV_ITEMS = [
     enabled: true,
   },
   {
+    name: 'Instagram Inbox',
+    path: '/instagram-inbox',
+    icon: 'Camera',
+    enabled: true,
+  },
+  {
     name: 'Clients',
     path: '/clients',
     icon: 'ContactRound',

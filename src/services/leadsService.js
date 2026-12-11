@@ -105,14 +105,22 @@ export const mapWhatsAppLeadDetailsFromDB = (row) => {
  */
 export const mapLeadFromDB = (row, whatsappIntelligence = null) => {
   if (!row) return null
+  const source = row.source || 'Website'
+  const isInstagramSource =
+    typeof source === 'string' && source.trim().toLowerCase() === 'instagram'
+  const normalizedService =
+    typeof row.service === 'string' ? row.service.trim() : row.service
+
   return {
     id: row.id,
     name: row.name || '',
     company: row.company || '',
     email: row.email || '',
     phone: row.phone || '',
-    service: row.service || 'Business Website',
-    source: row.source || 'Website',
+    service: isInstagramSource
+      ? normalizedService || null
+      : row.service || 'Business Website',
+    source,
     status: row.status || 'New',
     clientId: row.client_id || null,
     created: formatLeadDate(row.created_at),

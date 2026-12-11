@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import LeadsHeader from '../components/leads/LeadsHeader'
 import LeadSummary from '../components/leads/LeadSummary'
@@ -18,20 +19,25 @@ import {
 } from '../services/leadsService'
 import { useAuth } from '../context/AuthContext'
 import { hasWhatsAppAccess } from '../utils/whatsappPermissions'
+import { hasInstagramAccess } from '../utils/instagramPermissions'
+import { getInstagramLeadIntelligenceMap } from '../services/instagramInboxService'
 
 const ITEMS_PER_PAGE = 8
 
 function Leads() {
+  const navigate = useNavigate()
   const { employee } = useAuth()
   const role = employee?.system_role?.toLowerCase() || 'member'
   const canModify = role === 'admin' || role === 'manager'
   const canViewWhatsAppIntelligence = hasWhatsAppAccess(employee)
   const canManageCallbacks = hasWhatsAppAccess(employee)
+  const canViewInstagramIntelligence = hasInstagramAccess(employee)
 
   const [leads, setLeads] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [fetchError, setFetchError] = useState(null)
   const [enrichmentUnavailable, setEnrichmentUnavailable] = useState(false)
+  const [instagramEnrichmentUnavailable, setInstagramEnrichmentUnavailable] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('All Status')
   const [priorityFilter, setPriorityFilter] = useState('All Priorities')
@@ -64,17 +70,42 @@ function Leads() {
       setIsLoading(true)
       setFetchError(null)
       setEnrichmentUnavailable(false)
+      setInstagramEnrichmentUnavailable(false)
       try {
-        const { leads: data, enrichmentUnavailable: isUnavailable } =
-          await getLeadsWithWhatsAppIntelligence({
+        const [waResult, igResult] = await Promise.all([
+          getLeadsWithWhatsAppIntelligence({
             includeWhatsAppIntelligence: canViewWhatsAppIntelligence,
-          })
+          }),
+          canViewInstagramIntelligence
+            ? getInstagramLeadIntelligenceMap()
+            : Promise.resolve({ byLeadId: {}, unavailable: false }),
+        ])
+
+        const igByLeadId = igResult?.byLeadId || {}
+        const enrichedLeads = (waResult.leads || []).map((lead) => ({
+          ...lead,
+          instagramIntelligence: canViewInstagramIntelligence
+            ? igByLeadId[lead.id] ?? null
+            : null,
+        }))
+
         if (isMounted) {
-          setLeads(data)
-          setEnrichmentUnavailable(Boolean(isUnavailable))
-          if (!canViewWhatsAppIntelligence) {
+          setLeads(enrichedLeads)
+          setEnrichmentUnavailable(Boolean(waResult.enrichmentUnavailable))
+          setInstagramEnrichmentUnavailable(Boolean(igResult?.unavailable))
+          if (!canViewWhatsAppIntelligence || !canViewInstagramIntelligence) {
             setSelectedLead((prev) =>
-              prev ? { ...prev, whatsappIntelligence: null } : prev
+              prev
+                ? {
+                    ...prev,
+                    whatsappIntelligence: canViewWhatsAppIntelligence
+                      ? prev.whatsappIntelligence ?? null
+                      : null,
+                    instagramIntelligence: canViewInstagramIntelligence
+                      ? prev.instagramIntelligence ?? null
+                      : null,
+                  }
+                : prev
             )
           }
         }
@@ -96,7 +127,7 @@ function Leads() {
     return () => {
       isMounted = false
     }
-  }, [canViewWhatsAppIntelligence])
+  }, [canViewWhatsAppIntelligence, canViewInstagramIntelligence])
 
   // 2. Dynamic Metric Summary derived from actual database records
   const dynamicSummary = useMemo(() => {
@@ -263,11 +294,15 @@ function Leads() {
     try {
       const updated = await updateLead(updatedData.id, updatedData)
 
-      // Replace updated record in state while preserving read-only WhatsApp intelligence
+      // Replace updated record in state while preserving read-only channel intelligence
       setLeads((prev) =>
         prev.map((lead) =>
           lead.id === updated.id
-            ? { ...updated, whatsappIntelligence: lead.whatsappIntelligence ?? null }
+            ? {
+                ...updated,
+                whatsappIntelligence: lead.whatsappIntelligence ?? null,
+                instagramIntelligence: lead.instagramIntelligence ?? null,
+              }
             : lead
         )
       )
@@ -276,6 +311,7 @@ function Leads() {
         setSelectedLead((prev) => ({
           ...updated,
           whatsappIntelligence: prev?.whatsappIntelligence ?? null,
+          instagramIntelligence: prev?.instagramIntelligence ?? null,
         }))
       }
       setEditingLead(null)
@@ -391,6 +427,16 @@ function Leads() {
         </div>
       )}
 
+      {/* Non-blocking enrichment notice for authorized roles if Instagram intelligence query fails */}
+      {canViewInstagramIntelligence && instagramEnrichmentUnavailable && !isLoading && !fetchError && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-2.5 text-xs text-amber-800">
+          <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+          <span>
+            Instagram customer intelligence is currently unavailable. Core CRM lead data is shown below.
+          </span>
+        </div>
+      )}
+
       {/* 3. Main Workspace Card (Toolbar + Table / Loading / Empty / Error) */}
       <div className="rounded-xl border border-odw-border bg-white shadow-2xs overflow-hidden">
         <LeadsToolbar
@@ -460,6 +506,12 @@ function Leads() {
         canViewWhatsAppIntelligence={canViewWhatsAppIntelligence}
         canManageCallbacks={canManageCallbacks}
         onUpdateCallbackOutcome={handleUpdateCallbackOutcome}
+        canViewInstagramIntelligence={canViewInstagramIntelligence}
+        onViewInstagramConversation={(conversationId) => {
+          if (!conversationId) return
+          setSelectedLead(null)
+          navigate(`/instagram-inbox/${encodeURIComponent(conversationId)}`)
+        }}
       />
 
       {/* 6. Slide-over Edit Lead Drawer */}
